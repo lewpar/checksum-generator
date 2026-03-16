@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Checksum — Local File Hash Generator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:          #f4f5f2;
+      --surface:     #ffffff;
+      --surface-2:   #f9faf7;
+      --border:      #dde0d9;
+      --border-hi:   #c4c9be;
+      --text:        #2c3028;
+      --text-dim:    #8a9186;
+      --text-hi:     #1a1e18;
+      --teal:        #1a7a5e;
+      --teal-lt:     #d0ede6;
+      --teal-mid:    #a8d5c9;
+      --amber:       #b56a00;
+      --amber-lt:    #fef0d6;
+      --red:         #c0392b;
+      --red-lt:      #fdecea;
+      --mono:        'IBM Plex Mono', monospace;
+      --sans:        'IBM Plex Sans', sans-serif;
+      --radius:      4px;
+      --shadow-sm:   0 1px 3px rgba(0,0,0,0.07), 0 1px 2px rgba(0,0,0,0.04);
+    }
+
+    html, body {
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 13px;
+      line-height: 1.6;
+    }
+
+    .shell {
+      max-width: 880px;
+      margin: 0 auto;
+      padding: 48px 24px 80px;
+    }
+
+    /* ── HEADER ── */
+    header {
+      border-bottom: 2px solid var(--border);
+      padding-bottom: 22px;
+      margin-bottom: 34px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .header-top {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      margin-bottom: 5px;
+    }
+
+    .logo {
+      font-size: 21px;
+      font-weight: 600;
+      color: var(--teal);
+      letter-spacing: -0.5px;
+    }
+
+    .logo span { color: var(--border-hi); }
+
+    .tagline {
+      color: var(--text-dim);
+      font-size: 11px;
+    }
+
+    .tagline em {
+      color: var(--teal);
+      font-style: normal;
+      font-weight: 500;
+    }
+
+    .github-link {
+      text-decoration: none;
+      color: var(--text-dim);
+      background: var(--surface);
+      border-color: var(--border);
+      transition: color 0.15s, border-color 0.15s, background 0.15s;
+    }
+
+    .github-link:hover {
+      color: var(--text-hi);
+      border-color: var(--border-hi);
+      background: var(--surface-2);
+    }
+
+    .header-badge {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 10px;
+      color: var(--teal);
+      background: var(--teal-lt);
+      border: 1px solid var(--teal-mid);
+      padding: 5px 12px;
+      border-radius: 20px;
+      font-weight: 500;
+    }
+
+    /* ── DROP ZONE ── */
+    #drop-zone {
+      border: 2px dashed var(--border-hi);
+      border-radius: var(--radius);
+      padding: 48px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+      background: var(--surface);
+      margin-bottom: 26px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    #drop-zone.drag-over {
+      border-color: var(--teal);
+      background: var(--teal-lt);
+      box-shadow: 0 0 0 4px rgba(26,122,94,0.08);
+    }
+
+    #drop-zone:hover { border-color: var(--teal); background: #fafbf9; }
+
+    .drop-icon { font-size: 28px; margin-bottom: 10px; display: block; opacity: 0.35; }
+
+    .drop-main {
+      font-size: 14px;
+      color: var(--text-hi);
+      margin-bottom: 4px;
+      font-weight: 500;
+      font-family: var(--sans);
+    }
+
+    .drop-sub { font-size: 11px; color: var(--text-dim); }
+
+    #file-input { display: none; }
+
+    .browse-btn {
+      display: inline-block;
+      margin-top: 14px;
+      padding: 7px 20px;
+      border: 1px solid var(--border-hi);
+      background: var(--surface);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 12px;
+      cursor: pointer;
+      border-radius: var(--radius);
+      transition: border-color 0.15s, color 0.15s, background 0.15s;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .browse-btn:hover { border-color: var(--teal); color: var(--teal); background: var(--teal-lt); }
+
+    /* ── SECTION LABEL ── */
+    .section-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: var(--text-dim);
+      margin-bottom: 10px;
+      font-weight: 500;
+    }
+
+    /* ── ALGO TOGGLES ── */
+    .algo-section { margin-bottom: 26px; }
+
+    .algo-group-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .algo-toggle {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 12px;
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      cursor: pointer;
+      user-select: none;
+      transition: border-color 0.15s, background 0.15s;
+      background: var(--surface);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .algo-toggle input { display: none; }
+
+    .algo-toggle .dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--border-hi);
+      transition: background 0.15s;
+      flex-shrink: 0;
+    }
+
+    .algo-toggle.active { border-color: var(--teal); background: var(--teal-lt); box-shadow: none; }
+    .algo-toggle.active .dot { background: var(--teal); }
+
+    .algo-toggle .label {
+      color: var(--text-dim);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.3px;
+      transition: color 0.15s;
+    }
+
+    .algo-toggle.active .label { color: var(--teal); }
+
+    .algo-toggle .note {
+      font-size: 9px;
+      color: var(--text-dim);
+      padding: 0px 5px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--bg);
+    }
+
+    .algo-toggle.active .note {
+      color: var(--amber);
+      border-color: rgba(181,106,0,0.3);
+      background: var(--amber-lt);
+    }
+
+    /* ── RESULTS ── */
+    #results { display: none; }
+    #results.visible { display: block; }
+
+    .result-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+
+    .result-actions { display: flex; gap: 8px; }
+
+    .action-btn {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--text-dim);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 4px 12px;
+      cursor: pointer;
+      border-radius: var(--radius);
+      transition: color 0.15s, border-color 0.15s, background 0.15s;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .action-btn:hover { color: var(--teal); border-color: var(--teal); background: var(--teal-lt); }
+    .action-btn.danger:hover { color: var(--red); border-color: var(--red); background: var(--red-lt); }
+
+    /* ── FILE CARD ── */
+    .file-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 14px;
+      overflow: hidden;
+      animation: card-in 0.22s ease both;
+      box-shadow: var(--shadow-sm);
+    }
+
+    @keyframes card-in {
+      from { opacity: 0; transform: translateY(5px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .file-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-2);
+    }
+
+    .file-icon { color: var(--text-dim); font-size: 13px; flex-shrink: 0; }
+
+    .file-name {
+      flex: 1;
+      font-size: 12px;
+      color: var(--text-hi);
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+
+    .file-size { font-size: 10px; color: var(--text-dim); white-space: nowrap; }
+
+    .copy-all-btn {
+      font-family: var(--mono);
+      font-size: 10px;
+      padding: 3px 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-dim);
+      cursor: pointer;
+      border-radius: var(--radius);
+      transition: all 0.15s;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .copy-all-btn:hover { border-color: var(--teal); color: var(--teal); background: var(--teal-lt); }
+    .copy-all-btn.copied { border-color: var(--teal); color: var(--teal); background: var(--teal-lt); }
+
+    .hash-row {
+      display: grid;
+      grid-template-columns: 88px 1fr 30px;
+      align-items: center;
+      padding: 8px 14px;
+      border-bottom: 1px solid var(--border);
+      transition: background 0.1s;
+      gap: 12px;
+    }
+
+    .hash-row:last-child { border-bottom: none; }
+    .hash-row:hover { background: #fafbf9; }
+
+    .hash-algo {
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.3px;
+      text-transform: uppercase;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+
+    .hash-algo::before {
+      content: '';
+      display: inline-block;
+      width: 5px; height: 5px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .hash-algo.md5    { color: #2563a8; } .hash-algo.md5::before    { background: #2563a8; }
+    .hash-algo.sha1   { color: #6b3fa0; } .hash-algo.sha1::before   { background: #6b3fa0; }
+    .hash-algo.sha256 { color: var(--teal); } .hash-algo.sha256::before { background: var(--teal); }
+    .hash-algo.sha384 { color: #b56a00; } .hash-algo.sha384::before { background: #b56a00; }
+    .hash-algo.sha512 { color: #c0392b; } .hash-algo.sha512::before { background: #c0392b; }
+    .hash-algo.crc32  { color: #5a7a3a; } .hash-algo.crc32::before  { background: #5a7a3a; }
+
+    .hash-value {
+      font-size: 11.5px;
+      color: var(--text);
+      letter-spacing: 0.2px;
+      word-break: break-all;
+    }
+
+    .hash-value.computing { color: var(--text-dim); font-style: italic; }
+
+    .copy-btn {
+      background: none;
+      border: 1px solid transparent;
+      color: var(--text-dim);
+      cursor: pointer;
+      padding: 3px 5px;
+      border-radius: 3px;
+      transition: color 0.15s, background 0.15s, border-color 0.15s;
+      font-size: 13px;
+      line-height: 1;
+      display: flex; align-items: center; justify-content: center;
+    }
+
+    .copy-btn:hover { color: var(--teal); background: var(--teal-lt); border-color: var(--teal-mid); }
+    .copy-btn.copied { color: var(--teal); }
+
+    /* ── PROGRESS ── */
+    .progress-bar-wrap { height: 2px; background: var(--border); overflow: hidden; }
+    .progress-bar { height: 100%; background: var(--teal); width: 0%; transition: width 0.25s ease; }
+
+    /* ── VERIFY ── */
+    .verify-section {
+      margin-top: 26px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      overflow: hidden;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .verify-header {
+      padding: 9px 14px;
+      border-bottom: 1px solid var(--border);
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: var(--text-dim);
+      background: var(--surface-2);
+      display: flex; align-items: center; gap: 7px;
+      font-weight: 500;
+    }
+
+    .verify-body { padding: 14px; }
+
+    .verify-input-row { display: flex; gap: 8px; }
+
+    .verify-input {
+      flex: 1;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 8px 12px;
+      border-radius: var(--radius);
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+
+    .verify-input::placeholder { color: var(--text-dim); }
+    .verify-input:focus { border-color: var(--teal); box-shadow: 0 0 0 3px rgba(26,122,94,0.1); }
+
+    .verify-btn {
+      padding: 8px 18px;
+      background: var(--teal);
+      border: 1px solid var(--teal);
+      color: #fff;
+      font-family: var(--mono);
+      font-size: 11px;
+      cursor: pointer;
+      border-radius: var(--radius);
+      transition: background 0.15s;
+      white-space: nowrap;
+      font-weight: 500;
+    }
+
+    .verify-btn:hover { background: #155f49; border-color: #155f49; }
+
+    #verify-result {
+      margin-top: 10px;
+      padding: 8px 12px;
+      border-radius: var(--radius);
+      font-size: 12px;
+      display: none;
+    }
+
+    #verify-result.match {
+      display: block;
+      background: var(--teal-lt);
+      border: 1px solid var(--teal-mid);
+      color: var(--teal);
+    }
+
+    #verify-result.no-match {
+      display: block;
+      background: var(--red-lt);
+      border: 1px solid rgba(192,57,43,0.25);
+      color: var(--red);
+    }
+
+    /* ── FOOTER ── */
+    footer {
+      margin-top: 48px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 10px;
+      color: var(--text-dim);
+    }
+
+    .footer-lock { color: var(--teal); margin-right: 3px; }
+
+    @media (max-width: 580px) {
+      .hash-row { grid-template-columns: 72px 1fr 28px; }
+      .hash-value { font-size: 10px; }
+      header { flex-direction: column; align-items: flex-start; }
+    }
+  </style>
+</head>
+<body>
+<div class="shell">
+
+  <header>
+    <div>
+      <div class="header-top">
+        <span class="logo">CHECKSUM<span>/GEN</span></span>
+      </div>
+      <p class="tagline">local file hash generator &mdash; <em>zero upload, 100% browser</em></p>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px;">
+      <a href="https://github.com/lewpar/checksum-generator" target="_blank" rel="noopener" class="header-badge github-link">
+        <svg height="14" width="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+        View source
+      </a>
+      <div class="header-badge">🔒&nbsp; offline &amp; private</div>
+    </div>
+  </header>
+
+  <!-- Drop Zone -->
+  <div id="drop-zone">
+    <span class="drop-icon">⬡</span>
+    <p class="drop-main">Drop files here to generate hashes</p>
+    <p class="drop-sub">Multiple files supported — nothing leaves your device</p>
+    <button class="browse-btn" onclick="event.stopPropagation(); document.getElementById('file-input').click()">Browse files</button>
+    <input type="file" id="file-input" multiple />
+  </div>
+
+  <!-- Algorithm toggles -->
+  <div class="algo-section">
+    <p class="section-label">Algorithms</p>
+    <div class="algo-group-row">
+      <label class="algo-toggle active" data-algo="md5">
+        <input type="checkbox" checked />
+        <span class="dot"></span>
+        <span class="label">MD5</span>
+        <span class="note">legacy</span>
+      </label>
+      <label class="algo-toggle active" data-algo="sha1">
+        <input type="checkbox" checked />
+        <span class="dot"></span>
+        <span class="label">SHA-1</span>
+        <span class="note">legacy</span>
+      </label>
+      <label class="algo-toggle active" data-algo="sha256">
+        <input type="checkbox" checked />
+        <span class="dot"></span>
+        <span class="label">SHA-256</span>
+      </label>
+      <label class="algo-toggle" data-algo="sha384">
+        <input type="checkbox" />
+        <span class="dot"></span>
+        <span class="label">SHA-384</span>
+      </label>
+      <label class="algo-toggle" data-algo="sha512">
+        <input type="checkbox" />
+        <span class="dot"></span>
+        <span class="label">SHA-512</span>
+      </label>
+      <label class="algo-toggle" data-algo="crc32">
+        <input type="checkbox" />
+        <span class="dot"></span>
+        <span class="label">CRC-32</span>
+      </label>
+    </div>
+  </div>
+
+  <!-- Results -->
+  <div id="results">
+    <div class="result-header">
+      <span class="section-label" style="margin:0">// computed hashes</span>
+      <div class="result-actions">
+        <button class="action-btn" id="copy-all-global-btn" onclick="copyAllHashes()">copy all</button>
+        <button class="action-btn danger" onclick="clearAll()">clear</button>
+      </div>
+    </div>
+    <div id="cards"></div>
+
+    <!-- Verify -->
+    <div class="verify-section">
+      <div class="verify-header">◎ &nbsp;Verify Hash</div>
+      <div class="verify-body">
+        <div class="verify-input-row">
+          <input class="verify-input" id="verify-input" type="text" placeholder="Paste a known hash to check against computed results…" />
+          <button class="verify-btn" onclick="verifyHash()">Verify</button>
+        </div>
+        <div id="verify-result"></div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <span><span class="footer-lock">🔒</span>All hashing runs locally in your browser — no data is uploaded or transmitted</span>
+    <span>Web Crypto API (SHA-1/256/384/512) · Pure-JS MD5 · Pure-JS CRC-32</span>
+  </footer>
+
+</div>
+
+<script>
+// ─────────────────────────────────────────────────────────────────
+//  CRC-32
+// ─────────────────────────────────────────────────────────────────
+const CRC32_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let j = 0; j < 8; j++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    t[i] = c;
+  }
+  return t;
+})();
+
+function crc32(buffer) {
+  const b = new Uint8Array(buffer);
+  let crc = 0xFFFFFFFF;
+  for (let i = 0; i < b.length; i++) crc = (crc >>> 8) ^ CRC32_TABLE[(crc ^ b[i]) & 0xFF];
+  return ((crc ^ 0xFFFFFFFF) >>> 0).toString(16).padStart(8, '0');
+}
+
+// ─────────────────────────────────────────────────────────────────
+//  MD5
+// ─────────────────────────────────────────────────────────────────
+function md5(buffer) {
+  const b = new Uint8Array(buffer);
+  const len = b.length;
+  const words = [];
+  for (let i = 0; i < len; i++) words[i >> 2] |= b[i] << ((i % 4) * 8);
+  words[len >> 2] |= 0x80 << ((len % 4) * 8);
+  words[(((len + 8) >> 6) << 4) + 14] = len * 8;
+
+  let a = 1732584193, bv = -271733879, c = -1732584194, d = 271733878;
+  const T = new Int32Array(64);
+  for (let i = 0; i < 64; i++) T[i] = (Math.abs(Math.sin(i + 1)) * 4294967296) | 0;
+
+  const safe = n => n | 0;
+  const rotl = (v, n) => (v << n) | (v >>> (32 - n));
+  const add  = (...args) => args.reduce((s, x) => safe(s + x), 0);
+  const S    = [[7,12,17,22],[5,9,14,20],[4,11,16,23],[6,10,15,21]];
+
+  for (let i = 0; i < words.length; i += 16) {
+    const [aa, bb, cc, dd] = [a, bv, c, d];
+    for (let j = 0; j < 64; j++) {
+      let f, g;
+      if      (j < 16) { f = (bv & c) | (~bv & d); g = j; }
+      else if (j < 32) { f = (d & bv) | (~d & c);  g = (5*j+1)%16; }
+      else if (j < 48) { f = bv ^ c ^ d;            g = (3*j+5)%16; }
+      else             { f = c ^ (bv | ~d);          g = (7*j)%16; }
+      const tmp = d; d = c; c = bv;
+      bv = add(bv, rotl(add(a, f, T[j], words[i+g] || 0), S[j>>4][j%4]));
+      a = tmp;
+    }
+    a = add(a, aa); bv = add(bv, bb); c = add(c, cc); d = add(d, dd);
+  }
+
+  const out = new Uint8Array(16);
+  [a, bv, c, d].forEach((v, i) => {
+    out[i*4]   =  v        & 0xff;
+    out[i*4+1] = (v >>  8) & 0xff;
+    out[i*4+2] = (v >> 16) & 0xff;
+    out[i*4+3] = (v >> 24) & 0xff;
+  });
+  return out;
+}
+
+function hex(bytes) {
+  return Array.from(bytes).map(b => b.toString(16).padStart(2,'0')).join('');
+}
+
+// ─────────────────────────────────────────────────────────────────
+//  State
+//  loadedFiles: [{ id, name, size, buffer, hashes: { algo: hex } }]
+// ─────────────────────────────────────────────────────────────────
+let loadedFiles = [];
+let activeAlgos = new Set(['md5','sha1','sha256']);
+
+// ─────────────────────────────────────────────────────────────────
+//  Hash computation
+// ─────────────────────────────────────────────────────────────────
+const SUBTLE_MAP = { sha1:'SHA-1', sha256:'SHA-256', sha384:'SHA-384', sha512:'SHA-512' };
+
+async function computeHash(algo, buffer) {
+  if (algo === 'md5')   return hex(md5(buffer));
+  if (algo === 'crc32') return crc32(buffer);
+  return hex(new Uint8Array(await crypto.subtle.digest(SUBTLE_MAP[algo], buffer)));
+}
+
+function formatSize(n) {
+  if (n < 1024)    return n + ' B';
+  if (n < 1024**2) return (n/1024).toFixed(1) + ' KB';
+  if (n < 1024**3) return (n/1024**2).toFixed(2) + ' MB';
+  return (n/1024**3).toFixed(2) + ' GB';
+}
+
+// ─────────────────────────────────────────────────────────────────
+//  Algo toggles — update UI then re-render all cards
+// ─────────────────────────────────────────────────────────────────
+document.querySelectorAll('.algo-toggle').forEach(lbl => {
+  lbl.addEventListener('click', () => {
+    const algo = lbl.dataset.algo;
+    const cb = lbl.querySelector('input');
+    cb.checked = !cb.checked;
+    cb.checked ? activeAlgos.add(algo) : activeAlgos.delete(algo);
+    lbl.classList.toggle('active', cb.checked);
+    if (loadedFiles.length) reRenderAllCards();
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────
+//  Drop zone
+// ─────────────────────────────────────────────────────────────────
+const zone = document.getElementById('drop-zone');
+zone.addEventListener('dragover',  e => { e.preventDefault(); zone.classList.add('drag-over'); });
+zone.addEventListener('dragleave', ()  => zone.classList.remove('drag-over'));
+zone.addEventListener('drop', e => {
+  e.preventDefault(); zone.classList.remove('drag-over');
+  handleFiles([...e.dataTransfer.files]);
+});
+zone.addEventListener('click', e => {
+  const t = e.target;
+  if (t.closest('.browse-btn') || t === zone ||
+      t.classList.contains('drop-icon') ||
+      t.classList.contains('drop-main') ||
+      t.classList.contains('drop-sub'))
+    document.getElementById('file-input').click();
+});
+document.getElementById('file-input').addEventListener('change', e => {
+  handleFiles([...e.target.files]);
+  e.target.value = '';
+});
+
+// ─────────────────────────────────────────────────────────────────
+//  File processing — read buffers, cache in loadedFiles, render
+// ─────────────────────────────────────────────────────────────────
+async function handleFiles(files) {
+  if (!files.length) return;
+  if (!activeAlgos.size) { alert('Enable at least one algorithm first.'); return; }
+
+  // Reset
+  loadedFiles = [];
+  document.getElementById('cards').innerHTML = '';
+  document.getElementById('verify-result').style.display = 'none';
+  document.getElementById('verify-input').value = '';
+  document.getElementById('results').classList.add('visible');
+
+  for (const file of files) {
+    const id = 'card-' + Date.now() + '-' + Math.random().toString(36).slice(2);
+    const entry = { id, name: file.name, size: file.size, buffer: null, hashes: {} };
+    loadedFiles.push(entry);
+
+    const card = buildCard(entry);
+    document.getElementById('cards').append(card);
+
+    entry.buffer = await file.arrayBuffer();
+
+    await Promise.all([...activeAlgos].map(async algo => {
+      entry.hashes[algo] = await computeHash(algo, entry.buffer);
+      setHash(id, algo, entry.hashes[algo]);
+    }));
+
+    doneProgress(id);
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────
+//  Re-render all cards when algo set changes
+// ─────────────────────────────────────────────────────────────────
+async function reRenderAllCards() {
+  const container = document.getElementById('cards');
+  container.innerHTML = '';
+
+  for (const entry of loadedFiles) {
+    const card = buildCard(entry);
+    container.append(card);
+
+    // Compute any missing hashes for newly-enabled algos, show cached ones immediately
+    await Promise.all([...activeAlgos].map(async algo => {
+      if (!entry.hashes[algo]) {
+        entry.hashes[algo] = await computeHash(algo, entry.buffer);
+      }
+      setHash(entry.id, algo, entry.hashes[algo]);
+    }));
+
+    doneProgress(entry.id);
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────
+//  Card DOM
+// ─────────────────────────────────────────────────────────────────
+function buildCard(entry) {
+  const { id, name, size } = entry;
+  const algos = [...activeAlgos];
+  const card = document.createElement('div');
+  card.className = 'file-card';
+  card.id = id;
+  card.innerHTML = `
+    <div class="progress-bar-wrap"><div class="progress-bar" id="pb-${id}"></div></div>
+    <div class="file-meta">
+      <span class="file-icon">▤</span>
+      <span class="file-name" title="${escHtml(name)}">${escHtml(name)}</span>
+      <span class="file-size">${formatSize(size)}</span>
+      <button class="copy-all-btn" onclick="copyCardHashes('${id}')">copy all</button>
+    </div>
+    ${algos.map(algo => `
+      <div class="hash-row" id="row-${id}-${algo}">
+        <span class="hash-algo ${algo}">${algo.toUpperCase()}</span>
+        <span class="hash-value computing" id="hv-${id}-${algo}">computing…</span>
+        <button class="copy-btn" onclick="copyHash('${id}','${algo}')">⧉</button>
+      </div>
+    `).join('')}`;
+  setTimeout(() => { const pb = document.getElementById(`pb-${id}`); if (pb) pb.style.width = '65%'; }, 40);
+  return card;
+}
+
+function setHash(cardId, algo, hashHex) {
+  const el = document.getElementById(`hv-${cardId}-${algo}`);
+  if (el) { el.textContent = hashHex; el.classList.remove('computing'); }
+}
+
+function doneProgress(cardId) {
+  const pb = document.getElementById(`pb-${cardId}`);
+  if (!pb) return;
+  pb.style.width = '100%';
+  setTimeout(() => { pb.style.opacity = '0'; pb.style.transition = 'opacity 0.5s'; }, 350);
+}
+
+// ─────────────────────────────────────────────────────────────────
+//  Copy helpers
+// ─────────────────────────────────────────────────────────────────
+function copyHash(cardId, algo) {
+  const el = document.getElementById(`hv-${cardId}-${algo}`);
+  if (!el || el.classList.contains('computing')) return;
+  navigator.clipboard.writeText(el.textContent).then(() => {
+    const btn = document.querySelector(`#row-${cardId}-${algo} .copy-btn`);
+    btn.classList.add('copied'); btn.textContent = '✓';
+    setTimeout(() => { btn.classList.remove('copied'); btn.textContent = '⧉'; }, 1500);
+  });
+}
+
+function cardToText(card) {
+  const filename = card.querySelector('.file-name').textContent.trim();
+  const lines = [`File: ${filename}`];
+  card.querySelectorAll('.hash-row').forEach(row => {
+    const valEl = row.querySelector('.hash-value');
+    if (!valEl.classList.contains('computing')) {
+      const algo = row.querySelector('.hash-algo').textContent.trim();
+      lines.push(`${algo.padEnd(8)} ${valEl.textContent.trim()}`);
+    }
+  });
+  return lines.join('\n');
+}
+
+function copyCardHashes(cardId) {
+  const card = document.getElementById(cardId);
+  if (!card) return;
+  navigator.clipboard.writeText(cardToText(card)).then(() => {
+    const btn = card.querySelector('.copy-all-btn');
+    btn.classList.add('copied'); btn.textContent = '✓ copied';
+    setTimeout(() => { btn.classList.remove('copied'); btn.textContent = 'copy all'; }, 1800);
+  });
+}
+
+function copyAllHashes() {
+  const cards = [...document.querySelectorAll('.file-card')];
+  if (!cards.length) return;
+  const text = cards.map(cardToText).join('\n\n');
+  navigator.clipboard.writeText(text).then(() => {
+    const btn = document.getElementById('copy-all-global-btn');
+    const orig = btn.textContent;
+    btn.textContent = '✓ copied';
+    setTimeout(() => { btn.textContent = orig; }, 1800);
+  });
+}
+
+function clearAll() {
+  loadedFiles = [];
+  document.getElementById('cards').innerHTML = '';
+  document.getElementById('results').classList.remove('visible');
+  document.getElementById('verify-result').style.display = 'none';
+  document.getElementById('verify-input').value = '';
+}
+
+// ─────────────────────────────────────────────────────────────────
+//  Verify — check against all cached hashes across all files
+// ─────────────────────────────────────────────────────────────────
+function verifyHash() {
+  const input = document.getElementById('verify-input').value.trim().toLowerCase();
+  const res = document.getElementById('verify-result');
+  if (!input) { res.style.display = 'none'; return; }
+
+  let match = null;
+  for (const entry of loadedFiles) {
+    for (const [algo, hash] of Object.entries(entry.hashes)) {
+      if (hash === input) { match = { algo, filename: entry.name }; break; }
+    }
+    if (match) break;
+  }
+
+  res.className = '';
+  if (match) {
+    res.textContent = `✓  Match — ${match.algo.toUpperCase()} of "${match.filename}"`;
+    res.classList.add('match');
+  } else {
+    res.textContent = '✗  No match found across any computed hash';
+    res.classList.add('no-match');
+  }
+}
+
+document.getElementById('verify-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') verifyHash();
+});
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+</script>
+</body>
+</html>
